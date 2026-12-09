@@ -34,7 +34,7 @@ async function live(){
   if(error) throw error;
   return data||[];
 }
-window.ADDESK={load,live};
+window.ADDESK={load,live,build};
 
 // ---------- login ----------
 function show(which){ $("login").hidden=which!=="login"; $("am")&&($("am").hidden=which!=="app"); $("noaccess").hidden=which!=="noaccess"; }

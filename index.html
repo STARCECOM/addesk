@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Ad Desk</title>
+<meta name="description" content="FAY and Medi ads, live from Meta.">
+<meta name="robots" content="noindex,nofollow">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ad Desk">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#0e1419">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+:root{
+  --bg:#f3f5f7; --panel:#ffffff; --ink:#1c2b36; --muted:#65737e; --line:#e3e7eb; --head:#f7f8fa; --hover:#f1f6fd;
+  --accent:#1a5fd0; --accent-ink:#ffffff;
+  --bad:#c23a2b; --bad-bg:#fcebe9; --warn:#a86a00; --warn-bg:#fdf3df; --ok:#1f7a4d; --ok-bg:#e5f4eb; --chip:#eef1f4;
+  --body:"Manrope",ui-sans-serif,system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0e1419; --panel:#161e26; --ink:#e3eaf0; --muted:#8e9daa; --line:#26313c; --head:#1b252f; --hover:#1c2a3a;
+  --accent:#5b9cf5; --accent-ink:#0b1420;
+  --bad:#f0806f; --bad-bg:#3a1f1c; --warn:#e8b45a; --warn-bg:#3a2e17; --ok:#5fcf93; --ok-bg:#16301f; --chip:#1f2a36; color-scheme:dark }}
+:root[data-theme="dark"]{
+  --bg:#0e1419; --panel:#161e26; --ink:#e3eaf0; --muted:#8e9daa; --line:#26313c; --head:#1b252f; --hover:#1c2a3a;
+  --accent:#5b9cf5; --accent-ink:#0b1420;
+  --bad:#f0806f; --bad-bg:#3a1f1c; --warn:#e8b45a; --warn-bg:#3a2e17; --ok:#5fcf93; --ok-bg:#16301f; --chip:#1f2a36; color-scheme:dark }
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:13px;line-height:1.35}
+body{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);min-height:100vh}
+[hidden]{display:none!important}
+.box{max-width:380px;margin:12vh auto 0;padding:0 max(16px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:12px}
+.logo{width:72px;height:72px;border-radius:16px;display:block}
+.box h1{font-size:24px;font-weight:800;margin:4px 0 0}
+.box p{color:var(--muted);margin:0}
+.box input{font:600 16px var(--body);color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px 12px;width:100%}
+.box .btns{display:flex;gap:8px}
+.box button{appearance:none;font:800 15px var(--body);border-radius:10px;padding:12px 14px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer;flex:1}
+.box button.go{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.box .link{background:none;border:0;color:var(--accent);font:700 13px var(--body);padding:0;flex:none;text-align:left}
+.lmsg{min-height:18px;color:var(--muted);font-weight:600} .lmsg.bad{color:var(--bad)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:1px}
+</style>
+</head>
+<body>
+<div class="box" id="login" hidden>
+  <img class="logo" src="icon-192.png" alt="">
+  <h1>Ad Desk</h1>
+  <p>FAY and Medi ads, live from Meta. Only for Stephan and Marc.</p>
+  <form id="lform" class="box" style="margin:0;padding:0">
+    <label for="lemail" hidden>Email</label><input id="lemail" type="email" autocomplete="username" placeholder="Email" inputmode="email">
+    <label for="lpass" hidden>Password</label><input id="lpass" type="password" autocomplete="current-password" placeholder="Password (min. 8 characters)">
+    <div class="btns"><button class="go" type="submit" data-mode="login">Log in</button><button type="submit" data-mode="signup">Create account</button></div>
+    <button class="link" type="button" id="lreset">Forgot password?</button>
+    <div class="lmsg" id="lmsg" role="status"></div>
+  </form>
+</div>
+<div class="box" id="noaccess" hidden>
+  <img class="logo" src="icon-192.png" alt="">
+  <h1>No access yet</h1>
+  <p>This account (<b id="nae"></b>) is not on the Ad Desk list. Ask Stephan to add it.</p>
+  <div class="btns"><button id="nalogout" type="button">Log out</button></div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="am.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

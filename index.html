@@ -46,6 +46,40 @@ body{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset
 .box .link{background:none;border:0;color:var(--accent);font:700 13px var(--body);padding:0;flex:none;text-align:left}
 .lmsg{min-height:18px;color:var(--muted);font-weight:600} .lmsg.bad{color:var(--bad)}
 button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:1px}
+
+/* native feel: no tap delay or grey flash, press feedback, smooth scrolling */
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth;overscroll-behavior-x:none}
+button,label,select,input,a{touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.am button,.am .tgl,.am select,.box button{transition:transform .14s ease,background-color .2s ease,color .2s ease,opacity .2s ease}
+.am button:active,.am .tgl:active,.box button:active{transform:scale(.95)}
+.am .card:active{transform:scale(.985)}
+.am .card{transition:transform .15s ease}
+.am .seg button[aria-pressed="true"],.modesw button[aria-pressed="true"]{transition:background-color .25s ease,color .25s ease}
+.am .tgl input{accent-color:var(--accent);width:18px;height:18px}
+/* sticky top bar with blur, like iOS */
+.am>.row:first-child{position:sticky;top:0;z-index:30;margin:-14px -16px 0;padding:10px 16px;
+  background:color-mix(in srgb,var(--bg) 80%,transparent);-webkit-backdrop-filter:saturate(1.8) blur(16px);backdrop-filter:saturate(1.8) blur(16px);
+  border-bottom:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
+.am .crumb{scroll-margin-top:70px}
+/* cards slide in when you open a view (not on live refresh) */
+@keyframes amIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.am:not(.still) .card,.am:not(.still) .kpi,.am:not(.still) .chart{animation:amIn .32s cubic-bezier(.2,.8,.2,1) both}
+.am:not(.still) .kpi:nth-child(2),.am:not(.still) .card:nth-child(2){animation-delay:30ms}
+.am:not(.still) .kpi:nth-child(3),.am:not(.still) .card:nth-child(3){animation-delay:60ms}
+.am:not(.still) .kpi:nth-child(4),.am:not(.still) .card:nth-child(4){animation-delay:90ms}
+.am:not(.still) .kpi:nth-child(5),.am:not(.still) .card:nth-child(5){animation-delay:120ms}
+.am:not(.still) .kpi:nth-child(n+6),.am:not(.still) .card:nth-child(n+6){animation-delay:150ms}
+.am .kpi .v,.am .card .v{transition:color .3s ease}
+.am .more{appearance:none;width:100%;border:1px solid var(--line);background:var(--panel);color:var(--accent);font:800 14px var(--body);border-radius:10px;padding:13px;cursor:pointer}
+/* page transitions (iOS 18+ Safari): drill in slides left, back slides right */
+::view-transition-old(root),::view-transition-new(root){animation-duration:.3s;animation-timing-function:cubic-bezier(.2,.8,.2,1)}
+html[data-vt="fwd"]::view-transition-old(root){animation-name:vtOutL} html[data-vt="fwd"]::view-transition-new(root){animation-name:vtInR}
+html[data-vt="back"]::view-transition-old(root){animation-name:vtOutR} html[data-vt="back"]::view-transition-new(root){animation-name:vtInL}
+@keyframes vtInR{from{transform:translateX(28%);opacity:0}} @keyframes vtOutL{to{transform:translateX(-12%);opacity:0}}
+@keyframes vtInL{from{transform:translateX(-28%);opacity:0}} @keyframes vtOutR{to{transform:translateX(12%);opacity:0}}
+/* login screen fades in */
+.box{animation:amIn .35s cubic-bezier(.2,.8,.2,1) both}
+@media (prefers-reduced-motion:reduce){*,::view-transition-old(root),::view-transition-new(root){animation:none!important;transition:none!important}html{scroll-behavior:auto}}
 </style>
 </head>
 <body>

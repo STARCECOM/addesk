@@ -15,6 +15,8 @@ const COLS=[ // key, label, kind, better ("up" | "down" | "")
   ["atc","Adds to cart","int","up"],["ic","Checkouts initiated","int","up"],["start","Starts","date",""]];
 const S={mode:"desk",brand:"fay",period:"today",cmp:false,level:"campaign",camp:null,set:null,q:"",st:"live",sort:{k:"spend",d:-1}};
 const CACHE={};
+const PHONE=matchMedia("(max-width:640px)");
+S.lim=40;
 try{Object.assign(S,JSON.parse(localStorage.getItem("addesk-am")||"{}"));}catch(e){}
 S.camp=null;S.set=null;S.q="";
 S.mode="am";
@@ -150,7 +152,8 @@ function derive(v){
     freq:reach?imp/reach:null,cpm:imp?1000*spend/imp:null,ctr:imp?100*clicks/imp:null,cpc:clicks?spend/clicks:null,
     cpa:purch?spend/purch:null,roas:spend?value/spend:null};
 }
-const hasPrev=()=>S.period!=="today"&&S.period!=="max";
+const hasPrev=()=>S.period!=="max";
+const PK=p=>p==="today"?"yesterday":p+"_prev";
 
 // ---------- labels ----------
 const ST={ACTIVE:["Active","on"],PAUSED:["Paused",""],CAMPAIGN_PAUSED:["Campaign off",""],ADSET_PAUSED:["Ad set off",""],OFF:["Off",""],
@@ -198,7 +201,7 @@ function rowsFor(d){
     if(S.st==="live") return g!=="off"||spent;
     return g===S.st;
   });
-  list.forEach(r=>{r.v=vecOf(r.x,per); r.m=derive(r.v); r.p=hasPrev()?derive(vecOf(r.x,per+"_prev")):null;});
+  list.forEach(r=>{r.v=vecOf(r.x,per); r.m=derive(r.v); r.p=hasPrev()?derive(vecOf(r.x,PK(per))):null;});
   const k=S.sort.k, dir=S.sort.d;
   const val=r=>k==="name"?r.x.n.toLowerCase():k==="start"?(r.x.start||""):k==="status"?stGroup(r.x.st):k==="budget"?(r.x.bud||r.x.lbud||0):k==="bid"?(r.x.bid||0):(r.m[k]==null?-Infinity:r.m[k]);
   list.sort((a,b)=>{const x=val(a),y=val(b); return (x>y?1:x<y?-1:0)*dir;});
@@ -286,10 +289,20 @@ function scopeVec(d,p){
   if(S.camp) return vecOf(d.campaigns[S.camp]||{},p);
   return sumV(Object.values(d.campaigns).map(c=>vecOf(c,p)));
 }
+let VT=null;
 function render(){
+  const dir=VT; VT=null;
+  root.classList.toggle("still",!dir);                       // cards only animate in on navigation
+  if(dir&&document.startViewTransition&&!matchMedia("(prefers-reduced-motion:reduce)").matches){
+    document.documentElement.dataset.vt=dir;
+    document.startViewTransition(()=>renderNow()).finished.finally(()=>{delete document.documentElement.dataset.vt;});
+  } else renderNow();
+}
+function renderNow(){
+  const lk=[S.brand,S.level,S.camp,S.set,S.q,S.st,S.period,S.sort.k,S.sort.d].join("|"); if(lk!==S.lk){S.lk=lk;S.lim=40;}
   const d=CACHE[S.brand]; if(!d){load();return;}
   const cur=d.cur, per=S.period;
-  const now=derive(scopeVec(d,per)), prev=hasPrev()?derive(scopeVec(d,per+"_prev")):null;
+  const now=derive(scopeVec(d,per)), prev=hasPrev()?derive(scopeVec(d,PK(per))):null;
   const K=[["spend","Amount spent","money",""],["purch","Purchases","int","up"],["cpa","Cost per purchase","money","down"],["roas","Purchase ROAS","x","up"],["value","Purchase value","money","up"],["ctr","CTR (link)","pct","up"],["cpm","CPM","money","down"]];
   const rows=rowsFor(d);
   const counts={campaign:Object.keys(d.campaigns).length,adset:Object.values(d.adsets).filter(x=>!S.camp||x.c===S.camp).length,
@@ -297,7 +310,7 @@ function render(){
   const crumb=[`<button data-am-crumb="all">All campaigns</button>`];
   if(S.camp) crumb.push(`<span class="x">›</span><button data-am-crumb="camp" title="${esc((d.campaigns[S.camp]||{}).n)}">${esc((d.campaigns[S.camp]||{}).n||"Campaign")}</button>`);
   if(S.set) crumb.push(`<span class="x">›</span><button data-am-crumb="set" title="${esc((d.adsets[S.set]||{}).n)}">${esc((d.adsets[S.set]||{}).n||"Ad set")}</button>`);
-  const tot=derive(sumV(rows.map(r=>r.v))), ptot=hasPrev()?derive(sumV(rows.map(r=>vecOf(r.x,per+"_prev")))):null;
+  const tot=derive(sumV(rows.map(r=>r.v))), ptot=hasPrev()?derive(sumV(rows.map(r=>vecOf(r.x,PK(per))))):null;
   const th=`<tr><th class="nm l" data-am-sort="name">${S.level==="campaign"?"Campaign":S.level==="adset"?"Ad set":"Ad"} ${S.sort.k==="name"?(S.sort.d>0?"↑":"↓"):""}</th>${COLS.map(([k,l])=>`<th class="${["status","budget","bid"].includes(k)?"l":""}" data-am-sort="${k}">${l} ${S.sort.k===k?(S.sort.d>0?"↑":"↓"):""}</th>`).join("")}</tr>`;
   const foot=`<tr><td class="nm">Total of ${rows.length} ${S.level==="campaign"?"campaigns":S.level==="adset"?"ad sets":"ads"}</td>${COLS.map(([k,l,kind,better])=>{
     if(["status","budget","bid","start","reach","freq"].includes(k)) return `<td></td>`;
@@ -307,7 +320,7 @@ function render(){
     <div class="seg">${BRANDS.map(([k,l])=>`<button aria-pressed="${k===S.brand}" data-am-brand="${k}">${l}</button>`).join("")}</div>
     ${liveBadge(d)}<span class="upd">Past periods ${esc(d.hist_date)} · read only</span></div>
   <div class="row"><div class="seg" role="group" aria-label="Date range">${PERIODS.map(([k,l])=>`<button aria-pressed="${k===per}" data-am-period="${k}">${l}</button>`).join("")}</div>
-    <label class="tgl"><input type="checkbox" id="am-cmp" ${S.cmp?"checked":""} ${hasPrev()?"":"disabled"}> Compare with previous period</label></div>
+    <label class="tgl"><input type="checkbox" id="am-cmp" ${S.cmp?"checked":""} ${hasPrev()?"":"disabled"}> Compare with ${S.period==="today"?"yesterday":"previous period"}${S.period==="max"?" (not for Maximum)":""}</label></div>
   <div class="crumb">${crumb.join("")}</div>
   <div class="kpis">${K.map(([k,l,kind,better])=>`<div class="kpi"><div class="k">${l}</div><div class="v">${fmt(kind,now[k],cur)}</div>${prev?`<div>${delta(k,now[k],prev[k],better)||'<span class="dl neutral">'+(S.cmp?"no change":"&nbsp;")+'</span>'}</div>`:""}</div>`).join("")}</div>
   ${charts(d)}
@@ -315,16 +328,25 @@ function render(){
     <label for="am-q" hidden>Search</label><input type="search" id="am-q" placeholder="Search name, ID or post ID" value="${esc(S.q)}">
     <label for="am-st" hidden>Status</label><select id="am-st">${STATUS_F.map(([k,l])=>`<option value="${k}" ${k===S.st?"selected":""}>${l}</option>`).join("")}</select>
     <label for="am-sort" hidden>Sort</label><select id="am-sort" class="msort">${[["name","Name"],...CARD_M.map(([k,l])=>[k,l])].map(([k,l])=>`<option value="${k}" ${k===S.sort.k?"selected":""}>Sort: ${l}</option>`).join("")}</select></div>
-  <div class="tbl">${rows.length?`<table><thead>${th}</thead><tbody>${rows.map(r=>`<tr>${nameCell(r,d)}${cells(r,d)}</tr>`).join("")}</tbody><tfoot>${foot}</tfoot></table>`:`<div class="empty">Nothing here for this filter and period.</div>`}</div>
-  <div class="cards">${rows.length?rows.map(r=>card(r,d)).join("")+`<div class="card tot"><div class="t" style="color:var(--ink);cursor:default">Total of ${rows.length} ${S.level==="campaign"?"campaigns":S.level==="adset"?"ad sets":"ads"}</div>${cardMx(tot,ptot,cur)}</div>`:`<div class="empty">Nothing here for this filter and period.</div>`}</div>
+  <div class="tbl">${!PHONE.matches&&rows.length?`<table><thead>${th}</thead><tbody>${rows.map(r=>`<tr>${nameCell(r,d)}${cells(r,d)}</tr>`).join("")}</tbody><tfoot>${foot}</tfoot></table>`:`<div class="empty">Nothing here for this filter and period.</div>`}</div>
+  <div class="cards">${PHONE.matches&&rows.length?rows.slice(0,S.lim).map(r=>card(r,d)).join("")+(rows.length>S.lim?`<button class="more" data-am-more="1">Show ${Math.min(40,rows.length-S.lim)} more · ${rows.length-S.lim} left</button>`:"")+`<div class="card tot"><div class="t" style="color:var(--ink);cursor:default">Total of ${rows.length} ${S.level==="campaign"?"campaigns":S.level==="adset"?"ad sets":"ads"}</div>${cardMx(tot,ptot,cur)}</div>`:`<div class="empty">Nothing here for this filter and period.</div>`}</div>
   <p class="foot">Same numbers as Ads Manager (purchases = website purchases, link clicks, Meta's own attribution). Reach is not added up in the total row: Meta counts unique people per level. To change something in Meta, ask in the Scheduler chat.</p>`;
   const q=document.getElementById("am-q");
-  q.addEventListener("input",e=>{S.q=e.target.value.trim(); const pos=e.target.selectionStart; render(); const n=document.getElementById("am-q"); n.focus(); try{n.setSelectionRange(pos,pos);}catch(_){}} );
+  q.addEventListener("input",e=>{S.q=e.target.value.trim(); const pos=e.target.selectionStart; clearTimeout(window.__amq); window.__amq=setTimeout(()=>{root.classList.add("still"); renderNow(); const n=document.getElementById("am-q"); n.focus(); try{n.setSelectionRange(pos,pos);}catch(_){}},250);} );
   document.getElementById("am-st").addEventListener("change",e=>{S.st=e.target.value; keep(); render();});
   document.getElementById("am-sort").addEventListener("change",e=>{const k=e.target.value; S.sort={k,d:k==="name"?1:-1}; render();});
   document.getElementById("am-cmp").addEventListener("change",e=>{S.cmp=e.target.checked; keep(); render();});
 }
 
+document.addEventListener("click",e=>{
+  const b=e.target.closest("[data-am-camp],[data-am-set],[data-am-crumb],[data-am-level],[data-am-brand],[data-am-period],[data-am-more]");
+  if(!b) return;
+  const ds=b.dataset;
+  if(ds.amMore){ e.stopPropagation(); S.lim+=40; root.classList.add("still"); const y=scrollY; renderNow(); scrollTo(0,y); return; }
+  VT=(ds.amCamp||ds.amSet)?"fwd":ds.amCrumb?"back":"fade";
+  if(ds.amCamp||ds.amSet||ds.amCrumb) setTimeout(()=>{const c=root.querySelector(".crumb"); if(c&&c.getBoundingClientRect().top<0) c.scrollIntoView({behavior:"smooth",block:"start"});},80);
+},true);
+PHONE.addEventListener("change",()=>{if(CACHE[S.brand]) renderNow();});
 document.addEventListener("click",e=>{
   const b=e.target.closest("[data-am-theme],[data-am-mode],[data-am-brand],[data-am-period],[data-am-level],[data-am-camp],[data-am-set],[data-am-crumb],[data-am-sort]");
   if(!b) return;
@@ -374,13 +396,18 @@ function liveBadge(d){
   return `<span class="live ${age<6?"on":"old"}"><span class="pulse"></span>Live · Meta read at ${esc(hh)}${age>=6?` (${Math.round(age)} min ago)`:""}</span>`;
 }
 async function startLive(){
+  let sig="";
   const tick=async()=>{
     try{
       const rows=await window.ADDESK.live();
       if(!rows.length){ LIVE.state="off"; LIVE.err="no access"; }
-      else { LIVE.state="on"; LIVE.err=null; rows.forEach(r=>{LIVE.rows[r.brand]=r;}); Object.keys(CACHE).forEach(applyLive); }
+      else {
+        LIVE.state="on"; LIVE.err=null;
+        const s=rows.map(r=>r.brand+r.updated_at).join("|"); if(s===sig) return; sig=s;
+        rows.forEach(r=>{LIVE.rows[r.brand]=r;}); Object.keys(CACHE).forEach(applyLive);
+      }
     }catch(e){ LIVE.err="live data is retrying"; }
-    if(CACHE[S.brand]&&!(document.activeElement&&document.activeElement.id==="am-q")) render();
+    if(CACHE[S.brand]&&!(document.activeElement&&document.activeElement.id==="am-q")){ const y=scrollY; root.classList.add("still"); renderNow(); scrollTo(0,y); }
   };
   await tick();
   setInterval(tick,30000);

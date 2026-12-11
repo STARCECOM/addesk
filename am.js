@@ -6,13 +6,21 @@ const BRANDS=[["fay","FAY"],["medi","Medi"]];
 const LEVELS=[["campaign","Campaigns"],["adset","Ad sets"],["ad","Ads"]];
 const STATUS_F=[["live","Active or spent"],["all","All"],["active","Active"],["off","Off"],["review","In review"],["error","Errors"]];
 // metric vector: spend, imp, reach, clicks, lpv, atc, ic, purch, value
-const COLS=[ // key, label, kind, better ("up" | "down" | "")
-  ["status","Delivery","status",""],["budget","Budget","text",""],["bid","Bid strategy","text",""],
-  ["spend","Amount spent","money",""],["purch","Purchases","int","up"],["cpa","Cost per purchase","money","down"],
-  ["roas","Purchase ROAS","x","up"],["value","Purchase value","money","up"],["imp","Impressions","int",""],
-  ["reach","Reach","int",""],["freq","Frequency","x",""],["cpm","CPM","money","down"],["clicks","Link clicks","int","up"],
-  ["ctr","CTR (link)","pct","up"],["cpc","CPC (link)","money","down"],["lpv","Landing page views","int","up"],
-  ["atc","Adds to cart","int","up"],["ic","Checkouts initiated","int","up"],["start","Starts","date",""]];
+// metrics you can switch on/off (same definitions as Meta Ads Manager; pixel events offsite_conversion.fb_pixel_*)
+const EXTRA=[["cpc","CPC (link)","money","down"],["ctr","CTR (link)","pct","up"],["cpm","CPM","money","down"],["freq","Frequency","x",""],
+  ["hook","Hook rate","pct","up"],["hold","Hold rate","pct","up"],["lpv","Landing page views","int","up"],["cplpv","Cost per LPV","money","down"],
+  ["atc","Adds to cart","int","up"],["atcr","ATC rate","pct","up"],["ic","Checkouts initiated","int","up"],["icr","Checkout rate","pct","up"],
+  ["cvr","Conversion rate","pct","up"],["value","Purchase value","money","up"],["imp","Impressions","int",""],["clicks","Link clicks","int","up"],["reach","Reach","int",""]];
+const HELP={hook:"3-sec video plays ÷ impressions",hold:"ThruPlays ÷ impressions",cplpv:"Spend ÷ landing page views",atcr:"Adds to cart ÷ landing page views",
+  icr:"Checkouts ÷ adds to cart",cvr:"Purchases ÷ landing page views",ctr:"Link clicks ÷ impressions",cpc:"Spend ÷ link clicks"};
+const DEF_SEL=["cpc","ctr","cpm","freq","hook","hold","lpv","cplpv","atc","atcr","ic","icr","cvr"];
+let SEL=null; try{SEL=JSON.parse(localStorage.getItem("addesk-metrics")||"null");}catch(e){}
+if(!Array.isArray(SEL)) SEL=DEF_SEL.slice();
+const BASE_COLS=[["status","Delivery","status",""],["budget","Budget","text",""],["bid","Bid strategy","text",""],
+  ["spend","Amount spent","money",""],["purch","Purchases","int","up"],["cpa","Cost per purchase","money","down"],["roas","Purchase ROAS","x","up"]];
+let COLS=[];
+function setCols(){COLS=[...BASE_COLS,...EXTRA.filter(([k])=>SEL.includes(k)),["start","Starts","date",""]];}
+setCols();
 const S={mode:"desk",brand:"fay",period:"today",cmp:false,level:"campaign",camp:null,set:null,q:"",st:"live",sort:{k:"spend",d:-1}};
 const CACHE={};
 const PHONE=matchMedia("(max-width:640px)");
@@ -145,12 +153,14 @@ function load(){
 }
 const Z=[0,0,0,0,0,0,0,0,0];
 function vecOf(x,p){return (x.m&&x.m[p])||Z;}
-function sumV(list){const o=[0,0,0,0,0,0,0,0,0];list.forEach(v=>{for(let i=0;i<9;i++)o[i]+=v[i]||0;});o[2]=null;return o;}
+function sumV(list){const o=[0,0,0,0,0,0,0,0,0,0,0];list.forEach(v=>{for(let i=0;i<11;i++)o[i]+=v[i]||0;});o[2]=null;return o;}
 function derive(v){
-  const [spend,imp,reach,clicks,lpv,atc,ic,purch,value]=v;
-  return {spend,imp,reach,clicks,lpv,atc,ic,purch,value,
-    freq:reach?imp/reach:null,cpm:imp?1000*spend/imp:null,ctr:imp?100*clicks/imp:null,cpc:clicks?spend/clicks:null,
-    cpa:purch?spend/purch:null,roas:spend?value/spend:null};
+  const [spend,imp,reach,clicks,lpv,atc,ic,purch,value]=v, v3=v[9], thru=v[10];
+  const r=(a,b,m)=>b?m*(a||0)/b:null;
+  return {spend,imp,reach,clicks,lpv,atc,ic,purch,value,v3,thru,
+    freq:reach?imp/reach:null,cpm:r(spend,imp,1000),ctr:r(clicks,imp,100),cpc:r(spend,clicks,1),
+    cpa:r(spend,purch,1),roas:r(value,spend,1),cplpv:r(spend,lpv,1),atcr:r(atc,lpv,100),icr:r(ic,atc,100),cvr:r(purch,lpv,100),
+    hook:v3==null?null:r(v3,imp,100),hold:thru==null?null:r(thru,imp,100)};
 }
 const hasPrev=()=>S.period!=="max";
 const PK=p=>p==="today"?"yesterday":p+"_prev";
@@ -236,6 +246,22 @@ function cells(r,d){
 // ---------- phone: one card per row ----------
 const CARD_M=[["spend","Spent","money",""],["purch","Purchases","int","up"],["cpa","Cost / purchase","money","down"],["roas","ROAS","x","up"],["ctr","CTR (link)","pct","up"],["cpm","CPM","money","down"]];
 function cardMx(m,p,cur){return `<div class="mx">${CARD_M.map(([k,l,kind,better])=>`<div><div class="k">${l}</div><div class="v">${fmt(kind,m[k],cur)}</div>${p?`<span class="sub">${delta(k,m[k],p[k],better)}</span>`:""}</div>`).join("")}</div>`;}
+const OPEN=new Set();
+function moreMx(id,m,p,cur){
+  const L=EXTRA.filter(([k])=>SEL.includes(k)&&!CARD_M.some(c=>c[0]===k)); if(!L.length) return "";
+  return `<details class="mx2" data-id="${esc(id)}" ${S.allOpen||OPEN.has(id)?"open":""}><summary>More metrics <span class="c">${L.length}</span></summary><div class="mx">${L.map(([k,l,kind,better])=>`<div><div class="k">${l}</div><div class="v">${fmt(kind,m[k],cur)}</div>${p?`<span class="sub">${delta(k,m[k],p[k],better)}</span>`:""}</div>`).join("")}</div></details>`;
+}
+function mxPanel(){
+  return `<div class="mxp"><div class="mxh">Show these metrics <button class="lnk" data-am-mxreset="1">Default</button></div>${EXTRA.map(([k,l])=>`<label><input type="checkbox" data-am-sel="${k}" ${SEL.includes(k)?"checked":""}><span>${l}${HELP[k]?`<span class="sub">${HELP[k]}</span>`:""}</span></label>`).join("")}
+    <label class="all"><input type="checkbox" data-am-allopen="1" ${S.allOpen?"checked":""}><span>Open "More metrics" on every card</span></label></div>`;
+}
+document.addEventListener("toggle",e=>{const t=e.target; if(t.classList&&t.classList.contains("mx2")) t.open?OPEN.add(t.dataset.id):OPEN.delete(t.dataset.id);},true);
+document.addEventListener("change",e=>{
+  const t=e.target;
+  if(t.dataset&&t.dataset.amSel){ const k=t.dataset.amSel; SEL=t.checked?[...new Set([...SEL,k])]:SEL.filter(x=>x!==k);
+    try{localStorage.setItem("addesk-metrics",JSON.stringify(SEL));}catch(_){} setCols(); root.classList.add("still"); renderNow(); }
+  if(t.dataset&&t.dataset.amAllopen){ S.allOpen=t.checked; root.classList.add("still"); renderNow(); }
+});
 function card(r,d){
   const x=r.x, cur=d.cur;
   let head;
@@ -244,7 +270,7 @@ function card(r,d){
   else{const s=d.adsets[x.s]||{}; const post=x.post?`<a href="https://www.facebook.com/${esc(x.post)}" target="_blank" rel="noopener">Post ID ${esc(x.post)}</a>`:"No post ID";
     head=`${thumb(x)}<div><div class="t" style="color:var(--ink);cursor:default">${esc(x.n)}</div><div class="s">${post}</div><div class="s">${esc(s.n||"")}</div>`;}
   const extra=r.lv==="ad"?"":[budgetText(x,cur,r.lv==="adset"?d.campaigns[x.c]:null),bidText(x.bs,x.bid,cur)].filter(Boolean).map(esc).join(" · ");
-  return `<div class="card"><div class="hd">${head}<div class="stl">${stCell(x)}${extra?`<span>${extra}</span>`:""}</div></div></div>${cardMx(r.m,r.p,cur)}</div>`;
+  return `<div class="card"><div class="hd">${head}<div class="stl">${stCell(x)}${extra?`<span>${extra}</span>`:""}</div></div></div>${cardMx(r.m,r.p,cur)}${moreMx(r.id,r.m,r.p,cur)}</div>`;
 }
 
 // ---------- chart ----------
@@ -295,7 +321,10 @@ function render(){
   root.classList.toggle("still",!dir);                       // cards only animate in on navigation
   if(dir&&document.startViewTransition&&!matchMedia("(prefers-reduced-motion:reduce)").matches){
     document.documentElement.dataset.vt=dir;
-    document.startViewTransition(()=>renderNow()).finished.finally(()=>{delete document.documentElement.dataset.vt;});
+    let done=false; const upd=()=>{if(done) return; done=true; renderNow();};
+    const t=document.startViewTransition(upd);
+    t.finished.finally(()=>{delete document.documentElement.dataset.vt;});
+    setTimeout(()=>{ if(!done){ try{t.skipTransition();}catch(_){} delete document.documentElement.dataset.vt; upd(); } },150);  // never hang on a transition
   } else renderNow();
 }
 function renderNow(){
@@ -303,7 +332,7 @@ function renderNow(){
   const d=CACHE[S.brand]; if(!d){load();return;}
   const cur=d.cur, per=S.period;
   const now=derive(scopeVec(d,per)), prev=hasPrev()?derive(scopeVec(d,PK(per))):null;
-  const K=[["spend","Amount spent","money",""],["purch","Purchases","int","up"],["cpa","Cost per purchase","money","down"],["roas","Purchase ROAS","x","up"],["value","Purchase value","money","up"],["ctr","CTR (link)","pct","up"],["cpm","CPM","money","down"]];
+  const K=[["spend","Amount spent","money",""],["purch","Purchases","int","up"],["cpa","Cost per purchase","money","down"],["roas","Purchase ROAS","x","up"],...EXTRA.filter(([k])=>SEL.includes(k)&&!["imp","clicks","reach","lpv","atc","ic"].includes(k))];
   const rows=rowsFor(d);
   const counts={campaign:Object.keys(d.campaigns).length,adset:Object.values(d.adsets).filter(x=>!S.camp||x.c===S.camp).length,
     ad:Object.values(d.ads).filter(x=>(!S.set||x.s===S.set)&&(!S.camp||(d.adsets[x.s]||{}).c===S.camp)).length};
@@ -327,9 +356,10 @@ function renderNow(){
   <div class="row"><div class="seg" role="tablist">${LEVELS.map(([k,l])=>`<button aria-pressed="${k===S.level}" data-am-level="${k}">${l}<span class="c">${counts[k]}</span></button>`).join("")}</div>
     <label for="am-q" hidden>Search</label><input type="search" id="am-q" placeholder="Search name, ID or post ID" value="${esc(S.q)}">
     <label for="am-st" hidden>Status</label><select id="am-st">${STATUS_F.map(([k,l])=>`<option value="${k}" ${k===S.st?"selected":""}>${l}</option>`).join("")}</select>
-    <label for="am-sort" hidden>Sort</label><select id="am-sort" class="msort">${[["name","Name"],...CARD_M.map(([k,l])=>[k,l])].map(([k,l])=>`<option value="${k}" ${k===S.sort.k?"selected":""}>Sort: ${l}</option>`).join("")}</select></div>
+    <label for="am-sort" hidden>Sort</label><select id="am-sort" class="msort">${[["name","Name"],...CARD_M.map(([k,l])=>[k,l]),...EXTRA.filter(([k])=>!CARD_M.some(c=>c[0]===k)).map(([k,l])=>[k,l])].map(([k,l])=>`<option value="${k}" ${k===S.sort.k?"selected":""}>Sort: ${l}</option>`).join("")}</select></div>
+  <div class="row"><button class="tgl mxb" data-am-mx="1" aria-expanded="${!!S.mxOpen}">Metrics · ${SEL.length} on ${S.mxOpen?"▴":"▾"}</button></div>${S.mxOpen?mxPanel():""}
   <div class="tbl">${!PHONE.matches&&rows.length?`<table><thead>${th}</thead><tbody>${rows.map(r=>`<tr>${nameCell(r,d)}${cells(r,d)}</tr>`).join("")}</tbody><tfoot>${foot}</tfoot></table>`:`<div class="empty">Nothing here for this filter and period.</div>`}</div>
-  <div class="cards">${PHONE.matches&&rows.length?rows.slice(0,S.lim).map(r=>card(r,d)).join("")+(rows.length>S.lim?`<button class="more" data-am-more="1">Show ${Math.min(40,rows.length-S.lim)} more · ${rows.length-S.lim} left</button>`:"")+`<div class="card tot"><div class="t" style="color:var(--ink);cursor:default">Total of ${rows.length} ${S.level==="campaign"?"campaigns":S.level==="adset"?"ad sets":"ads"}</div>${cardMx(tot,ptot,cur)}</div>`:`<div class="empty">Nothing here for this filter and period.</div>`}</div>
+  <div class="cards">${PHONE.matches&&rows.length?rows.slice(0,S.lim).map(r=>card(r,d)).join("")+(rows.length>S.lim?`<button class="more" data-am-more="1">Show ${Math.min(40,rows.length-S.lim)} more · ${rows.length-S.lim} left</button>`:"")+`<div class="card tot"><div class="t" style="color:var(--ink);cursor:default">Total of ${rows.length} ${S.level==="campaign"?"campaigns":S.level==="adset"?"ad sets":"ads"}</div>${cardMx(tot,ptot,cur)}${moreMx("total",tot,ptot,cur)}</div>`:`<div class="empty">Nothing here for this filter and period.</div>`}</div>
   <p class="foot">Same numbers as Ads Manager (purchases = website purchases, link clicks, Meta's own attribution). Reach is not added up in the total row: Meta counts unique people per level. To change something in Meta, ask in the Scheduler chat.</p>`;
   const q=document.getElementById("am-q");
   q.addEventListener("input",e=>{S.q=e.target.value.trim(); const pos=e.target.selectionStart; clearTimeout(window.__amq); window.__amq=setTimeout(()=>{root.classList.add("still"); renderNow(); const n=document.getElementById("am-q"); n.focus(); try{n.setSelectionRange(pos,pos);}catch(_){}},250);} );
@@ -339,9 +369,11 @@ function renderNow(){
 }
 
 document.addEventListener("click",e=>{
-  const b=e.target.closest("[data-am-camp],[data-am-set],[data-am-crumb],[data-am-level],[data-am-brand],[data-am-period],[data-am-more]");
+  const b=e.target.closest("[data-am-camp],[data-am-set],[data-am-crumb],[data-am-level],[data-am-brand],[data-am-period],[data-am-more],[data-am-mx],[data-am-mxreset]");
   if(!b) return;
   const ds=b.dataset;
+  if(ds.amMx){ e.stopPropagation(); S.mxOpen=!S.mxOpen; root.classList.add("still"); const y=scrollY; renderNow(); scrollTo(0,y); return; }
+  if(ds.amMxreset){ e.stopPropagation(); SEL=DEF_SEL.slice(); try{localStorage.setItem("addesk-metrics",JSON.stringify(SEL));}catch(_){} setCols(); root.classList.add("still"); renderNow(); return; }
   if(ds.amMore){ e.stopPropagation(); S.lim+=40; root.classList.add("still"); const y=scrollY; renderNow(); scrollTo(0,y); return; }
   VT=(ds.amCamp||ds.amSet)?"fwd":ds.amCrumb?"back":"fade";
   if(ds.amCamp||ds.amSet||ds.amCrumb) setTimeout(()=>{const c=root.querySelector(".crumb"); if(c&&c.getBoundingClientRect().top<0) c.scrollIntoView({behavior:"smooth",block:"start"});},80);
